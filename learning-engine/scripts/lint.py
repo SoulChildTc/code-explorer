@@ -94,13 +94,17 @@ def run(rules, data):
     cond_soft = 0
     cfg = rules.get("conditional", {})
     for r in cfg.get("rules", []):
+        # 时间词只有在触发词**之前**出现才算依据：「2014 年之前，人们通常…」
+        # 是历史叙述；「大多数情况下当时也是这样」不算——那是句尾补个时间词
+        # 给整句开脱。
+        before = r.get("before_only", [])
         for loc, t, raw, _ in texts:
-            hits = [f for f in r["first"] if f in t]
-            if not hits:
-                continue
-            # 依据可以在整段里找，也可以在同句里找
-            ok = any(re.search(p, raw) for p in r["need_one_of"])
-            for first in hits:
+            for first in [f for f in r["first"] if f in t]:
+                at = t.find(first)
+                ok = any(re.search(p, raw) for p in r["need_one_of"])
+                if not ok and before:
+                    head = t[:at]
+                    ok = any(w in head for w in before)
                 if ok:
                     continue
                 cond_soft += 1
@@ -185,6 +189,31 @@ def run(rules, data):
             warns.append(
                 f"{len(thin)} 条参考只有一句话没有细节：{', '.join(thin[:5])}"
             )
+
+    if dom.get("check_code_comment"):
+        # 只查命令类代码块。单行、自解释的块不管 —— 曾经要求每行都注释，
+        # 结果 agent 把命令输出伪装成注释塞进代码块。
+        # 没写 lang 的块跳过：yaml/json/hcl 也常省略 lang，当成 shell 会误报。
+        min_lines = dom.get("code_comment_min_lines", 4)
+        for si, st in enumerate(data.get("stages") or []):
+            for ii, sp in enumerate(st.get("steps") or []):
+                for b in sp.get("blocks") or []:
+                    if b.get("type") != "code":
+                        continue
+                    if b.get("lang") not in ("bash", "shell", "dockerfile"):
+                        continue
+                    lines = [l for l in (b.get("code") or "").splitlines() if l.strip()]
+                    if len(lines) < min_lines:
+                        continue
+                    has_comment = any(
+                        l.strip().startswith("#") or re.search(r"\s#\s*\S", l)
+                        for l in lines
+                    )
+                    if not has_comment:
+                        warns.append(
+                            f"{si+1}-{ii+1}「{sp.get('title','?')}」"
+                            f"有 {len(lines)} 行命令但一行注释都没有 — 说清每行做什么"
+                        )
 
     return errors, warns
 

@@ -207,17 +207,29 @@ def check(data):
                 f"{', '.join(sorted(new)[:6])}… 考虑拆页"
             )
 
-    # ── 4. 抽象先行：第一页没有任何具体内容 ──
+    # ── 4. 抽象先行：开篇页没有任何具体内容 ──
+    #
+    # 「具体」不限于表格和代码。一个贯穿的例子只要落在文字里，也算抓手——
+    # 强制要求 table 会把第一页逼成对照表，那是 datasheet 不是书。
     for si, st in enumerate(stages):
         first = st["steps"][0]
-        kinds = {b.get("type") for b in first.get("blocks") or []}
-        concrete = kinds & {"code", "table", "ol", "opts", "kv"}
+        blocks = first.get("blocks") or []
+        kinds = {b.get("type") for b in blocks}
+        concrete = kinds & {"code", "table", "ol", "opts", "kv", "split"}
         if not concrete:
-            warns.append(
-                f"第 {si+1} 章「{st.get('name')}」的第一页"
-                f"「{first.get('title')}」没有代码/表格/步骤，纯概念开头。"
-                f"读者缺少抓手。"
+            # 退一步：正文里出现过具体痕迹（代码标记、参数名）也算
+            blob = " ".join(
+                b.get("text") or "" for b in blocks if b.get("type") in ("p", "note", "warn")
             )
+            has_detail = bool(
+                re.search(r"<code>|`[^`]+`|--[a-zA-Z]", blob)
+            )
+            if not has_detail:
+                warns.append(
+                    f"第 {si+1} 章「{st.get('name')}」的第一页"
+                    f"「{first.get('title')}」没有代码/表格/例子，纯概念开头。"
+                    f"读者缺少抓手。"
+                )
 
     # ── 5. 章内结构 ──
     for si, st in enumerate(stages):

@@ -36,7 +36,7 @@ THEMES = {
     "paper": "paper",
     "longread": "longread",
 }
-DEFAULT_THEME = "paper"
+DEFAULT_THEME = "longread"
 
 # 引擎只认这十一种块；写差一个字，模板走 default 分支输出空字符串，
 # 页面看着"校验全过"，实际整段内容丢了。所以必须在这里拦住。
@@ -89,8 +89,8 @@ def manual_check(data):
     intro = data.get("intro", "")
     if intro and len(intro) < 40:
         errs.append(f"intro 太短（{len(intro)} 字），应写明版本、范围、不覆盖什么")
-    if len(intro) > 400:
-        errs.append(f"intro 有 {len(intro)} 字，超过 400，读者不会读完")
+    if len(intro) > 800:
+        errs.append(f"intro 有 {len(intro)} 字，超过 800，读者不会读完")
 
     # 字段长度：schema 里有限制，零依赖环境下也得拦
     for f, lo, hi in (("project", 1, 40), ("subtitle", 2, 60)):
@@ -109,8 +109,8 @@ def manual_check(data):
             errs.append(f"来源 {k} 缺 path")
         if not v.get("why"):
             errs.append(f"来源 {k} 缺 why")
-        elif len(v["why"]) > 80:
-            errs.append(f"来源 {k} 的 why 有 {len(v['why'])} 字，超过 80，写成一句话")
+        elif len(v["why"]) > 120:
+            errs.append(f"来源 {k} 的 why 有 {len(v['why'])} 字，超过 120，写成一句话")
 
     stages = data.get("stages") or []
     if not stages:
@@ -142,7 +142,18 @@ def manual_check(data):
 
             keys = sp.get("sources") or []
             if not keys:
-                errs.append(f"{p} 没有来源")
+                # 「没找到一手材料」那一页可以没有来源，但必须自己说明白。
+                # 只认明确标记：必须同时出现「没找到」和「一手」/「动机材料」。
+                # 「找不到配置文件」这类日常用法不算，否则就是绕过来源闸门的后门。
+                # 文档里的两种写法都覆盖：
+                #   本文档没找到该项目的设计动机材料 / 本文档没找到一手记录
+                blob = " ".join(
+                    b.get("text") or "" for b in (sp.get("blocks") or [])
+                    if b.get("type") in ("p", "note", "warn")
+                )
+                has_mark = ("没找到" in blob and ("一手" in blob or "动机材料" in blob))
+                if not has_mark:
+                    errs.append(f"{p} 没有来源（确实查不到时，正文里明写「没找到一手材料」）")
             for k in keys:
                 if k not in src:
                     errs.append(f"{p} 引用了不存在的来源: {k}")

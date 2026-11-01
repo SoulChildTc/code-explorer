@@ -963,6 +963,26 @@ sup.cit{
   font-size:14px;color:var(--ink-3);line-height:2;
 }
 
+/* 正文命中：一组标题 + 可点的节 */
+#look .grp{
+  font-family:var(--mono);font-size:9px;letter-spacing:.22em;
+  text-transform:uppercase;color:var(--ink-4);
+  padding:18px 0 8px;
+}
+#look .hit{
+  display:block;width:100%;text-align:left;
+  padding:12px 0;border-bottom:1px solid var(--hair-2);
+}
+#look .hit:hover .k{color:var(--accent)}
+#look .hit .k{
+  display:block;font-size:15px;font-weight:600;
+  line-height:1.5;margin-bottom:4px;color:var(--ink);
+}
+#look .hit .s{
+  display:block;font-size:13px;line-height:1.7;color:var(--ink-3);
+}
+#look mark{background:var(--accent-2);color:var(--accent);padding:0 1px}
+
 /* ══════════════════════════════════════════════════════════════
    响应式
    ══════════════════════════════════════════════════════════════ */

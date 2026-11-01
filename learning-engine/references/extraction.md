@@ -2,7 +2,8 @@
 
 目标：把参数、配置、路径这些**能被机器验证的事实**抽出来，而不是靠记忆写。
 
-原则：**先 grep，再读，最后才写。** 写下的每一条都要能指回某一行。
+原则：**先查文档，文档不够再实测，实测不了才读源码。最后才写。**
+写下的每一条都要能指回某一行或某个 URL。
 
 ---
 
@@ -16,6 +17,31 @@ find . -name "*.py" -o -name "*.go" -o -name "*.ts" | wc -l
 # 入口在哪
 ls bin/ cmd/ src/ main.* 2>/dev/null
 ```
+
+---
+
+## 先查文档，别急着翻源码
+
+**每个事实按这个顺序取一次，拿到就停：**
+
+| 步骤 | 查什么 | 耗时 |
+|---|---|---|
+| 1 | `<tool> --help`、`man <tool>`、官网文档、仓库内 `docs/`、README | 秒级 |
+| 2 | 跑一遍看实际输出 | 分钟级 |
+| 3 | 读源码、grep 定义 | 分钟到小时 |
+
+**只有下面这些情况才下探到第 3 步：**
+
+- 文档没有这一页
+- 文档只有一句概念，没有具体行为或默认值
+- 文档写的是旧版本
+- 文档和实测对不上
+
+反例：为了确认默认值去 grep 整个仓库，其实 `--help` 里就印着 `(default: 100)`。
+**这种绕路很常见，因为看起来更硬核，但结果一样，成本高一个数量级。**
+
+`--help` 覆盖不到的东西（内部机制、边界行为、错误处理），才需要源码。
+这部分的判断标准是「文档答不上来」，不是「我想看源码」。
 
 ---
 
@@ -164,9 +190,9 @@ find . -name "*.schema.json" -o -name "config*.json" | grep -v node_modules
 
 | 形态 | 是什么 | 例子 |
 |---|---|---|
-| `--flag` / `-f` | 命令行参数 | `--max-steps 20` |
-| `UPPER_SNAKE` | 环境变量 | `HOLMES_CONFIGPATH_DIR` |
-| `lower_snake` | 配置文件字段 | `max_steps: 100` |
+| `--flag` / `-f` | 命令行参数 | `--<参数名> <值>` |
+| `UPPER_SNAKE` | 环境变量 | `<UPPER_SNAKE_NAME>` |
+| `lower_snake` | 配置文件字段 | `<field_name>: <值>` |
 
 一个名字属于哪类，看**它是怎么被读的**，不是看它长什么样。
 
@@ -222,11 +248,11 @@ cat VERSION 2>/dev/null                  # 有些项目就一个文件
 ```bash
 grep -rn "console_scripts\|\[project.scripts\]\|\[tool.poetry.scripts\]" pyproject.toml setup.py
 ls cli/ cmd/ bin/ 2>/dev/null
-grep -rn "fastapi-cli\|click\|commander\|cobra" --include="*.toml" --include="*.json" --include="*.go" | head
+grep -rn "click\|commander\|cobra" --include="*.toml" --include="*.json" --include="*.go" | head
 ```
 
-FastAPI 就是例子：主体是库，但 `fastapi/cli.py` 转发 `fastapi-cli`，提供 `dev` / `run`。
-如果没 grep 就断言「这个项目没有命令行」，会在正文里写出硬错。
+主体是库、但同时提供命令行入口的项目很多。没 grep 就断言「它没有命令行」，
+会在正文里写出硬错。
 
 ---
 

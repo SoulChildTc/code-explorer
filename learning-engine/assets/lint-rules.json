@@ -76,10 +76,8 @@
       {
         "id": "vague-action",
         "first": [
-          "调整",
           "优化",
           "关注",
-          "处理",
           "改进",
           "完善",
           "把握"
@@ -129,7 +127,15 @@
           "源码",
           "文档"
         ],
-        "message": "猜测性表述，没有依据"
+        "message": "猜测性表述，没有依据",
+        "before_only": [
+          "之前",
+          "当时",
+          "过去",
+          "早年",
+          "那时",
+          "年代"
+        ]
       }
     ]
   },
@@ -169,6 +175,8 @@
     "check_title_count": true,
     "check_source_kind_mix": true,
     "check_thin_reference": true,
-    "thin_reference_min_chars": 12
+    "thin_reference_min_chars": 12,
+    "check_code_comment": true,
+    "code_comment_min_lines": 4
   }
 }

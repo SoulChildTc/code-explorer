@@ -973,6 +973,29 @@ sup.cn:hover{color:var(--black)}
 
 #find .void{padding:64px 16px;text-align:center;font-family:var(--song);font-size:14px;line-height:2;color:var(--gray-2)}
 
+/* 正文命中：一组标题 + 可点的节 */
+#find .grp{
+  font-family:var(--mono);font-size:9px;letter-spacing:.22em;
+  text-transform:uppercase;color:var(--gray-3);
+  padding:18px 0 8px;
+}
+.rec.hit{
+  display:block;width:100%;text-align:left;
+  padding:12px 0;
+  border-bottom:1px solid var(--hair-2);
+  transition:color .18s var(--e);
+}
+.rec.hit:hover .k{color:var(--green)}
+.rec.hit .k{
+  display:block;font-family:var(--song);font-size:15px;
+  font-weight:700;line-height:1.5;margin-bottom:4px;
+}
+.rec.hit .s{
+  display:block;font-family:var(--song);font-size:13px;
+  line-height:1.7;color:var(--gray-2);
+}
+#find mark{background:var(--green-line);color:var(--green);padding:0 1px}
+
 /* ══════════════════════════════════════════════════════════════
    响应式
    ══════════════════════════════════════════════════════════════ */

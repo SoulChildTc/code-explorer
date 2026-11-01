@@ -18,11 +18,14 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+from build import DEFAULT_THEME
 
 USAGE = """\
 用法：
     python3 book.py check  content.json [--coverage coverage.json]
-    python3 book.py build  content.json [-o out.html] [--theme paper|longread]
+    python3 book.py build  content.json [-o out.html] [--theme paper|longread] [--coverage coverage.json]
     python3 book.py verify index.html [--expect content.json] [--coverage coverage.json]
     python3 book.py all    content.json [--theme paper|longread] [--coverage coverage.json]
 
@@ -73,12 +76,11 @@ def cmd_check(path, coverage=None):
         else:
             print("✅ 覆盖度达标")
 
-    # 只有 build.py 是硬闸门（结构错了渲染就是坏的）。
-    # lint / order 输出的「!」是建议，不阻断 —— 它们的判断带主观性，
-    # 卡死会让 agent 为了过检查去改内容。
+    # build.py 是结构闸门；lint.py 的 errors（AI 腔、空泛表述累计 3 处）也会阻断，
+    # order.py 输出的「!」只是建议 —— 它的判断带主观性，卡死会让 agent 去改内容糊弄检查。
     steps = [
         ("build.py", [path, "--check"], "① 结构（字段、类型、角标、表格）｜硬闸门"),
-        ("lint.py", [path], "② 文风（AI 腔、空话、加粗、来源结构）｜建议"),
+        ("lint.py", [path], "② 文风（AI 腔、空话、加粗、来源结构）｜硬伤拦，建议提示"),
         ("order.py", [path], "③ 阅读顺序（前向引用、概念跳跃、章首章末）｜建议"),
     ]
 
@@ -92,8 +94,8 @@ def cmd_check(path, coverage=None):
     return True
 
 
-def cmd_build(path, out=None, theme=None):
-    if not cmd_check(path):
+def cmd_build(path, out=None, theme=None, coverage=None):
+    if not cmd_check(path, coverage):
         return False
 
     print(f"\n{'─' * 60}")
@@ -119,7 +121,7 @@ def cmd_verify(html, expect=None, coverage=None):
 
 
 def cmd_all(path, theme=None, out=None, coverage=None):
-    if not cmd_build(path, out, theme):
+    if not cmd_build(path, out, theme, coverage):
         return False
 
     html = out or os.path.join(os.path.dirname(os.path.abspath(path)), "index.html")
@@ -131,7 +133,7 @@ def cmd_all(path, theme=None, out=None, coverage=None):
     ok = cmd_verify(html, path, coverage)
     if ok:
         print("\n✅ 全部通过")
-        print(f"    主题: {theme or 'paper（默认）'}")
+        print(f"    主题: {theme or DEFAULT_THEME + '（默认）'}")
     return ok
 
 
@@ -189,7 +191,8 @@ def main():
         sys.exit(0 if cmd_check(path, take_opt(rest, "--coverage")) else 1)
 
     if action == "build":
-        sys.exit(0 if cmd_build(path, take_opt(rest, "-o"), theme) else 1)
+        sys.exit(0 if cmd_build(path, take_opt(rest, "-o"), theme,
+                                take_opt(rest, "--coverage")) else 1)
 
     if action == "verify":
         sys.exit(0 if cmd_verify(path, take_opt(rest, "--expect"),

@@ -9,9 +9,9 @@
 ### CLI：先分清有没有子命令
 
 ```bash
-TOOL=your-tool
+TOOL=<命令名>
 
-# 有没有子命令？没有的话（rg、jq 这类）跳过第 2 步
+# 有没有子命令？没有的话（单层命令类工具）跳过第 2 步
 $TOOL --help | grep -qE "^\s{2,}[a-z][a-z-]+\s{2,}\S" && echo "有子命令" || echo "没有子命令"
 ```
 
@@ -38,7 +38,7 @@ cat /tmp/help-*.txt 2>/dev/null | grep -oE '^\s+-{1,2}[A-Za-z0-9][A-Za-z0-9_-]*'
 ```
 
 为什么不能直接数行：`--help` 里描述换行后常以 `-` 开头，会被算成参数。
-实测 ripgrep 15.1.0，粗数得 145，真实是 106 —— 分母错 27%，后面覆盖度全废。
+粗数和真实值可能差三成 —— 分母错了，后面覆盖度全废。
 
 **数出来的数字要能对得上。** 抽完写进 `coverage.md` 时，
 如果发现「参数 106 项」但表里只列了 80 行，说明漏了，回去补。
@@ -60,7 +60,7 @@ grep -c "^func [A-Z]" *.go
 ### 配置项
 
 ```bash
-# pydantic settings
+# Python (pydantic 之类)
 grep -cE "^\s+[a-z_]+:" config.py
 # JSON schema
 python3 -c "import json;print(len(json.load(open('schema.json'))['properties']))"
@@ -68,7 +68,7 @@ python3 -c "import json;print(len(json.load(open('schema.json'))['properties']))
 
 ### 环境变量
 
-**数据库要给全，只 grep Python/JS 会漏掉 Rust、Go、C。**
+**要给全，只 grep Python/JS 会漏掉 Rust、Go、C。**
 
 ```bash
 {
@@ -84,8 +84,8 @@ python3 -c "import json;print(len(json.load(open('schema.json'))['properties']))
 wc -l < /tmp/envars.txt
 ```
 
-实测：ripgrep 是 Rust 项目，只 grep Python 会得到 0 项，
-而它确实有 `RIPGREP_CONFIG_PATH`。
+只 grep 一种语言会得到 0 项，而那个项目确实有环境变量。
+**先看这是什么语言写的，再决定 grep 哪些扩展名。**
 
 ### 计数规则
 
@@ -93,11 +93,11 @@ wc -l < /tmp/envars.txt
 
 | 算什么 | 例子 |
 |---|---|
-| 一个子命令 = 一项 | `investigate alertmanager` |
-| 一个参数 = 一项 | `--max-steps` |
-| 一个导出符号 = 一项 | `create_agent` |
-| 一个配置字段 = 一项 | `max_steps` |
-| 一个环境变量 = 一项 | `HOLMES_CONFIGPATH_DIR` |
+| 一个子命令 = 一项 | `<命令> <子命令>` |
+| 一个参数 = 一项 | `--<参数名>` |
+| 一个导出符号 = 一项 | `<函数名 / 类名>` |
+| 一个配置字段 = 一项 | `<字段名>` |
+| 一个环境变量 = 一项 | `<UPPER_SNAKE>` |
 | 帮助文本的换行、示例 | **不算** |
 
 ---
@@ -107,22 +107,22 @@ wc -l < /tmp/envars.txt
 ```markdown
 # 覆盖清单 · <项目> <版本>
 
-清点日期：2026-10-28
-清点来源：`<tool> --help` 全部输出、`pkg/__init__.py`、`config.py`
+清点日期：<日期>
+清点来源：`<命令> --help` 全部输出、<入口文件>、<配置文件>
 
-### 命令（13 项）
+### 命令（N 项）
 
 | 项 | 状态 | 位置 |
 |---|---|---|
-| `ask` | ✅ | 第二关第 3 页 |
-| `investigate alertmanager` | ✅ | 第三关第 2 页 |
-| `generate alertmanager-tests` | 📝 | 仅参考栏 |
-| `checks run` | ❌ | 需要 K8s 集群才能验证 |
+| `<子命令一>` | ✅ | 第二关第 3 页 |
+| `<子命令二>` | ✅ | 第三关第 2 页 |
+| `<子命令三>` | 📝 | 仅参考栏 |
+| `<子命令四>` | ❌ | 需要特定环境才能验证 |
 
-### 参数（61 项）
+### 参数（N 项）
 ...
 
-### 环境变量（13 项）
+### 环境变量（N 项）
 ...
 ```
 
@@ -130,13 +130,17 @@ wc -l < /tmp/envars.txt
 
 | 标记 | 含义 |
 |---|---|
-| ✅ | 正文有讲解 + 有可跑例子 + 参考栏有条目 |
+| ✅ | 参考栏有条目，且正文有讲解或可跑例子（**两者取其一即可**） |
 | 📝 | 只在参考栏，正文没展开 |
 | ❌ | 不写，**必须写原因** |
 
+✅ 不再要求「正文讲解 + 例子 + 参考条目」三样齐全。理由是正文和附录分属两套
+标准（见 SKILL.md「这个 skill 做什么」）：正文要读得顺，附录要全。有些参数
+正文里不该展开（低频、边界场景），但在参考栏必须有条目、能查。
+
 `❌` 只允许三种原因：
 
-1. 需要特定硬件或环境（如 GPU、K8s 集群）
+1. 需要特定硬件或环境才能验证
 2. 闭源、不可验证
 3. 已废弃
 

@@ -12,6 +12,31 @@ const SLUG = DATA.slug || 'book';
 const K_SEEN = SLUG + '.seen';
 const K_POS = SLUG + '.pos';
 
+/* ── 全文索引：标题、正文、代码，都能搜到 ── */
+function blockText(b){
+  if(!b) return "";
+  if(b.type === "table") return [...(b.head||[]), ...((b.rows||[]).flat())].join(" ");
+  if(b.type === "kv") return (b.items||[]).flat().join(" ");
+  if(b.type === "split") return (b.items||[]).map(x => `${x.h||""} ${x.p||""}`).join(" ");
+  if(b.type === "opts") return (b.items||[]).map(x => `${x.title||""} ${x.desc||""} ${x.note||""}`).join(" ");
+  if(b.type === "ul" || b.type === "ol") return (b.items||[]).join(" ");
+  if(b.type === "code") return b.code || "";
+  return b.text || "";
+}
+const plainText = h => String(h||"").replace(/<[^>]+>/g, "").replace(/\{\{\s*\d+\s*\}\}/g, "");
+
+/* 代码块是纯文本，不能再剥标签——代码里的 <h1> 会被当成 HTML 吃掉 */
+const isRawBlock = b => b && b.type === "code";
+
+const BODY = [];
+STAGES.forEach((st, si) => st.steps.forEach((sp, ii) => {
+  const blocks = sp.blocks || [];
+  const raw = blocks.filter(isRawBlock).map(blockText).join(" ");
+  const marked = blocks.filter(b => !isRawBlock(b)).map(blockText).join(" ");
+  BODY.push({si, ii, stage: st.name, title: sp.title,
+             text: [sp.title, raw, plainText(marked)].join(" ")});
+}));
+
 /* ══════════════════════════════════════════════════════════════
    屏幕序列：封面 → (章首页 → 内容页…) × N
    ══════════════════════════════════════════════════════════════ */
@@ -455,7 +480,7 @@ let lookOpen = false;
 let lookCat = null;
 
 function openLook(){
-  if(!REF.length) return;
+  if(!REF.length && !BODY.length) return;
   lookOpen = true; lookCat = null;
   $("look").classList.add("on");
   $("lookInput").value = "";
@@ -504,23 +529,75 @@ function renderLook(q){
     if(lookCat) rows = rows.filter(x=>x.cat===lookCat);
   }
 
-  if(!rows.length){
+  // 正文命中排最前：搜「state」多半想读那几节，不是查参数表
+  // 选了分类就只看速查，正文不显示——空态判断也要跟着改，否则面板会是空白
+  const bodyHits = ql ? searchBody(ql) : [];
+  const showBody = !lookCat && bodyHits.length > 0;
+
+  if(!rows.length && !showBody){
+    // 没有速查条目、也没输入关键词时，给一句引导，别显示「没有匹配「」」
+    if(!ql && !REF.length){
+      $("lookBody").innerHTML = `<div class="none">输入关键词，搜全书正文。</div>`;
+      return;
+    }
     $("lookBody").innerHTML = `<div class="none">没有匹配「${esc(q)}」。<br>换个更短的词试试。</div>`;
     return;
   }
 
-  $("lookBody").innerHTML = rows.map(it=>{
-    const label = ql ? mark(esc(it.key), ql) : esc(it.key);
-    const short = ql ? mark(esc(it.short||""), ql) : esc(it.short||"");
-    return `<div class="item">
-      <button class="btn" onclick="this.parentElement.classList.toggle('open')">
-        <span class="k">${label}</span>
-        <span class="plus">+</span>
-        <span class="s">${short}</span>
-      </button>
-      <div class="doc">${it.doc || '<p style="color:var(--ink-4)">这条只有一句话。</p>'}</div>
-    </div>`;
-  }).join("");
+  let html = "";
+  if(showBody){
+    html += `<div class="grp">正文 · ${bodyHits.length} 节</div>`;
+    html += bodyHits.map(h=>`<button class="hit" onclick="jumpToStep(${h.si},${h.ii})">
+      <span class="k">${mk(esc(h.title), ql)}</span>
+      <span class="s">${esc(h.stage)} · ${mk(esc(h.snippet), ql)}</span>
+    </button>`).join("");
+  }
+  if(rows.length){
+    html += `<div class="grp">速查 · ${rows.length} 条</div>`;
+    html += rows.map(it=>{
+      const label = ql ? mark(esc(it.key), ql) : esc(it.key);
+      const short = ql ? mark(esc(it.short||""), ql) : esc(it.short||"");
+      return `<div class="item">
+        <button class="btn" onclick="this.parentElement.classList.toggle('open')">
+          <span class="k">${label}</span>
+          <span class="plus">+</span>
+          <span class="s">${short}</span>
+        </button>
+        <div class="doc">${it.doc || '<p style="color:var(--ink-4)">这条只有一句话。</p>'}</div>
+      </div>`;
+    }).join("");
+  }
+  $("lookBody").innerHTML = html;
+}
+
+/* ── 正文搜索 ── */
+function searchBody(key){
+  if(!key) return [];
+  const out = [];
+  BODY.forEach(p=>{
+    const low = p.text.toLowerCase();
+    const at = low.indexOf(key);
+    if(at < 0) return;
+    const from = Math.max(0, at - 30);
+    const snippet = (from > 0 ? "…" : "") + p.text.slice(from, at + key.length + 50) + "…";
+    out.push({...p, snippet, rank: p.title.toLowerCase().includes(key) ? 2 : 1});
+  });
+  return out.sort((a,b)=>b.rank-a.rank).slice(0, 20);
+}
+
+/* 跳到某一节：找它在 SCREENS 里的位置 */
+function jumpToStep(si, ii){
+  const n = SCREENS.findIndex(s => s.type === "page" && s.s === si && s.i === ii);
+  closeLook();
+  if(n >= 0) goScreen(n);
+  else goScreen(si + 1);
+}
+
+function mk(html, key){
+  if(!key) return html;
+  const i = html.toLowerCase().indexOf(key);
+  if(i < 0) return html;
+  return html.slice(0,i) + "<mark>" + html.slice(i, i+key.length) + "</mark>" + html.slice(i+key.length);
 }
 
 function pickCat(c){

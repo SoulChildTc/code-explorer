@@ -159,6 +159,31 @@ const TOTAL = FLAT.length;
 const stepId = (si, ii) => `p-${si}-${ii}`;
 const stageId = si => `c-${si}`;
 
+/* ── 全文索引：标题、正文、代码，都能搜到 ── */
+function blockText(b){
+  if(!b) return "";
+  if(b.type === "table") return [...(b.head||[]), ...((b.rows||[]).flat())].join(" ");
+  if(b.type === "kv") return (b.items||[]).flat().join(" ");
+  if(b.type === "split") return (b.items||[]).map(x => `${x.h||""} ${x.p||""}`).join(" ");
+  if(b.type === "opts") return (b.items||[]).map(x => `${x.title||""} ${x.desc||""} ${x.note||""}`).join(" ");
+  if(b.type === "ul" || b.type === "ol") return (b.items||[]).join(" ");
+  if(b.type === "code") return b.code || "";
+  return b.text || "";
+}
+const plainText = h => String(h||"").replace(/<[^>]+>/g, "").replace(/\{\{\s*\d+\s*\}\}/g, "");
+
+/* 代码块是纯文本，不能再剥标签——代码里的 <h1> 会被当成 HTML 吃掉 */
+const isRawBlock = b => b && b.type === "code";
+
+const BODY = [];
+STAGES.forEach((st, si) => st.steps.forEach((sp, ii) => {
+  const blocks = sp.blocks || [];
+  const raw = blocks.filter(isRawBlock).map(blockText).join(" ");      // 不剥标签
+  const marked = blocks.filter(b => !isRawBlock(b)).map(blockText).join(" ");
+  BODY.push({si, ii, stage: st.name, title: sp.title,
+             text: [sp.title, raw, plainText(marked)].join(" ")});
+}));
+
 let seen = new Set();
 try{ seen = new Set(JSON.parse(localStorage.getItem(K_SEEN) || "[]")); }catch(e){}
 
@@ -242,6 +267,7 @@ function renderBook(){
   const tail = [
     `<button onclick="go('top')">回到开头</button>`,
     REF.length ? `<button onclick="openFind()">查阅参数</button>` : "",
+    TOTAL ? `<button onclick="openFind()">全文搜索</button>` : "",
     `<button onclick="openIndex()">全文目录</button>`
   ].join("");
 
@@ -444,7 +470,7 @@ let findOn = false;
 let findCat = null;
 
 function openFind(){
-  if(!REF.length) return;
+  if(!REF.length && !BODY.length) return;
   findOn = true;
   findCat = null;
   $("find").classList.add("on");
@@ -458,6 +484,28 @@ function closeFind(){
   $("find").classList.remove("on");
 }
 
+function hit(it, key){
+  if(!key) return true;
+  return it.key.toLowerCase().includes(key)
+    || (it.short || "").toLowerCase().includes(key)
+    || (it.doc || "").toLowerCase().includes(key);
+}
+
+/* ── 正文搜索：返回命中的节，带一小段上下文 ── */
+function searchBody(key){
+  if(!key) return [];
+  const out = [];
+  BODY.forEach((p, i) => {
+    const low = p.text.toLowerCase();
+    const at = low.indexOf(key);
+    if(at < 0) return;
+    const from = Math.max(0, at - 30);
+    const snippet = (from > 0 ? "…" : "") + p.text.slice(from, at + key.length + 50) + "…";
+    out.push({...p, snippet, rank: p.title.toLowerCase().includes(key) ? 2 : 1});
+  });
+  return out.sort((a, b) => b.rank - a.rank).slice(0, 20);
+}
+
 function drawFind(q){
   const key = (q || "").trim().toLowerCase();
 
@@ -465,8 +513,9 @@ function drawFind(q){
   REF.forEach(it => {
     if(hit(it, key)) tally[it.cat] = (tally[it.cat] || 0) + 1;
   });
-
+  const bodyHits = searchBody(key);
   const allCount = Object.values(tally).reduce((a, b) => a + b, 0);
+
   let tabs = `<button class="tab${findCat === null ? " on" : ""}" onclick="pickCat(null)">全部<span class="c">${allCount}</span></button>`;
   CATS.forEach(c => {
     tabs += `<button class="tab${findCat === c ? " on" : ""}" onclick="pickCat('${esc(c)}')">${esc(c)}<span class="c">${tally[c] || 0}</span></button>`;
@@ -481,30 +530,54 @@ function drawFind(q){
                .map(x => x.it);
   }
 
-  if(!rows.length){
+  // 正文命中排在最前：读者找「state」多半想读那几节，不是查参数表
+  // 选了分类就只看速查，正文不显示——空态判断也要跟着改，否则面板会是空白
+  const showBody = !findCat && bodyHits.length > 0;
+  let html = "";
+  if(showBody){
+    html += `<div class="grp">正文 · ${bodyHits.length} 节</div>`;
+    html += bodyHits.map(h => `<button class="rec hit" onclick="closeFind();go('${stepId(h.si, h.ii)}')">
+      <span class="k">${mk(esc(h.title), key)}</span>
+      <span class="s">${esc(h.stage)} · ${mk(esc(h.snippet), key)}</span>
+    </button>`).join("");
+  }
+
+  if(!rows.length && !showBody){
+    // 没有速查条目、也没输入关键词时，给一句引导，别显示「没有匹配「」」
+    if(!key && !REF.length){
+      $("findList").innerHTML = `<div class="void">输入关键词，搜全书正文。</div>`;
+      return;
+    }
     $("findList").innerHTML = `<div class="void">没有匹配「${esc(q)}」。<br>换个更短的词。</div>`;
     return;
   }
 
-  $("findList").innerHTML = rows.map(it => {
-    const k = key ? ink(esc(it.key), key) : esc(it.key);
-    const s = key ? ink(esc(it.short || ""), key) : esc(it.short || "");
-    return `<div class="rec">
-      <button class="t" onclick="this.parentElement.classList.toggle('open')">
-        <span class="k">${k}</span>
-        <span class="p">+</span>
-        <span class="s">${s}</span>
-      </button>
-      <div class="doc">${it.doc || '<p style="color:var(--gray-3)">这条只有一句话。</p>'}</div>
-    </div>`;
-  }).join("");
+  if(rows.length){
+    html += `<div class="grp">速查 · ${rows.length} 条</div>`;
+    html += rows.map(it => {
+      const k = key ? mk(esc(it.key), key) : esc(it.key);
+      const s = key ? mk(esc(it.short || ""), key) : esc(it.short || "");
+      return `<div class="rec">
+        <button class="t" onclick="this.parentElement.classList.toggle('open')">
+          <span class="k">${k}</span>
+          <span class="p">+</span>
+          <span class="s">${s}</span>
+        </button>
+        <div class="doc">${it.doc || '<p style="color:var(--gray-3)">这条只有一句话。</p>'}</div>
+      </div>`;
+    }).join("");
+  }
+
+  $("findList").innerHTML = html;
 }
 
-function hit(it, key){
-  if(!key) return true;
-  return it.key.toLowerCase().includes(key)
-    || (it.short || "").toLowerCase().includes(key)
-    || (it.doc || "").toLowerCase().includes(key);
+/* 把命中片段里的关键词标出来（输入已转义，这里只在纯文字上标） */
+function mk(html, key){
+  if(!key) return html;
+  const i = html.toLowerCase().indexOf(key);
+  if(i < 0) return html;
+  return html.slice(0, i) + "<mark>" + html.slice(i, i + key.length) + "</mark>" +
+         html.slice(i + key.length);
 }
 
 function rank(it, key){
@@ -521,15 +594,6 @@ function pickCat(c){
   findCat = c;
   drawFind($("findQ").value);
   $("findList").scrollTop = 0;
-}
-
-function ink(html, key){
-  const at = html.toLowerCase().indexOf(key);
-  if(at < 0) return html;
-  return html.slice(0, at)
-    + `<mark style="background:var(--green);color:var(--white);padding:0 1px">`
-    + html.slice(at, at + key.length) + `</mark>`
-    + html.slice(at + key.length);
 }
 
 $("findQ").addEventListener("input", e => drawFind(e.target.value));

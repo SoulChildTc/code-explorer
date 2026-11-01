@@ -29,7 +29,7 @@
     "intro": {
       "type": "string",
       "minLength": 40,
-      "maxLength": 400,
+      "maxLength": 800,
       "description": "必须写明：基于哪个版本、覆盖什么范围、不覆盖什么"
     },
     "sources": {
@@ -60,7 +60,7 @@
           "why": {
             "type": "string",
             "minLength": 4,
-            "maxLength": 80,
+            "maxLength": 120,
             "description": "这条来源支持了正文的哪个说法"
           }
         }
@@ -102,8 +102,7 @@
                 },
                 "sources": {
                   "type": "array",
-                  "minItems": 1,
-                  "description": "每页至少一条来源。正文 {{n}} 的 n 不能超过这个长度",
+                  "description": "每页的来源。正文 {{n}} 的 n 不能超过这个长度。确实查不到一手材料时可以留空，但正文必须明说「没找到」",
                   "items": { "type": "string" }
                 },
                 "blocks": {
